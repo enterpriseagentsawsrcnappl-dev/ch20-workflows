@@ -1,0 +1,24 @@
+# Local stack: the approval-gated workflow API plus PostgreSQL 16 with pgvector.
+# Run: docker compose up --build   then open http://localhost:19020/docs
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: workflow
+      POSTGRES_PASSWORD: workflow-local
+      POSTGRES_DB: workflow
+    ports: ["25020:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U workflow -d workflow"]
+      interval: 3s
+      retries: 20
+
+  api:
+    build: .
+    environment:
+      WORKFLOW_DATABASE_URL: postgresql://workflow:workflow-local@postgres:5432/workflow
+      WORKFLOW_MODEL_PROVIDER: offline
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports: ["19020:8000"]
