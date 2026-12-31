@@ -34,14 +34,40 @@ pip install -e ".[test]"
 python -m pytest -q -p no:cacheprovider tests/unit --cov=app --cov-report=term
 ```
 
-Compose stack (API on port 19020, PostgreSQL with pgvector on port 25020):
+Compose stack (API on port 19020, PostgreSQL with pgvector on port 25020, React UI on port 18020):
 
 ```bash
 docker compose up --build
-open http://localhost:19020/docs
+open http://localhost:18020      # UI
+open http://localhost:19020/docs # Swagger UI
 ```
 
 MCP server over stdio: `python -m app.mcp_server`.
+
+## UI
+
+A React 18 + TypeScript app in `ui/`, built on the same shell as ch30 (Vite, React Router, Vitest). It runs in compose as the `ui` service on port **18020**, after the `api` service is healthy. Vite proxies `/v1`, `/health`, `/openapi.json` and `/docs` to the API (`API_PROXY_TARGET`; `http://api:8000` inside compose, `http://localhost:19020` for local dev).
+
+| Left menu item | What it shows |
+|---|---|
+| Overview | The refund workflow as an animated SVG diagram (CSS animation; off under `prefers-reduced-motion`), status tiles, run statuses and the routes for one run |
+| API reference | Every operation of `/openapi.json`: method, path, summary, tags, request and response model, status codes. Filter box and a link to Swagger at `/docs` |
+| Knowledge Base | Term glossary (21 terms with the code location of each), About this Project (purpose, PRD link, what is implemented, the README "Not exercised" list, PRD acceptance criteria with status), Tools & Frameworks (pinned versions and roles), Code explainer (layout file by file and the decision request flow) |
+| Check My Understanding (bottom of the menu) | 8 multiple-choice questions, four options each, answers checked on request with an explanation |
+
+Local UI development:
+
+```bash
+cd ui
+npm ci
+npm test          # 44 offline Vitest tests, coverage report
+npm run build     # type check and production build
+npm run dev       # http://localhost:18020, proxies to the API on 19020
+```
+
+The UI tests need no backend: the API document is a fixture copied from the real `/openapi.json` output (`ui/src/test/fixtures/openapi.json`).
+
+Compose check (UI): `docker compose up --build` started postgres (healthy), api (healthy) and ui (healthy). `GET http://localhost:18020/` returned HTTP 200, `GET http://localhost:18020/openapi.json` returned HTTP 200 through the proxy, and `GET http://localhost:18020/v1/templates` with the gateway headers returned the demo template.
 
 ## Endpoints
 
@@ -85,6 +111,8 @@ The host sets `tenant_id`, `actor_id` and `roles` from its verified session.
 - **Demo fault injection.** `input.simulate_failure` names an action step to fail, so compensation can be shown. It can be turned off with `WORKFLOW_ALLOW_FAULT_INJECTION=false`.
 
 ## Tests
+
+UI tests (`ui/`, Vitest, offline): 44 passed, 0 failed, and `npm run build` passes (type check and Vite build).
 
 Unit tests: 60 passed, 0 failed. Line coverage of `app/`: 97% (566 statements, 15 missed; the missed lines are the MCP default-agent path, the seed guard and the FastAPI lifespan). The PostgreSQL store and the Bedrock summarizer are marked `pragma: no cover` and are exercised only by the compose check.
 
@@ -137,3 +165,41 @@ Functional requirements are covered by `test_agent.py` (pause, decision recordin
 ## Docker check
 
 `docker compose config` parses the compose file. The stack was not started.
+
+## Screenshots
+
+**Compose verification (31 Dec 2026):** `docker compose up --build` started the API and PostgreSQL containers, and `GET http://localhost:19020/health/live` returned HTTP 200. Statements elsewhere in this README that say the stack was not run describe the original build pass; this check ran afterwards.
+
+![Swagger UI](docs/screenshots/swagger.png)
+
+Swagger UI (`/docs`), captured from the running docker compose stack.
+
+UI screenshots, taken from the running compose stack (`ui` on port 18020):
+
+![Overview: animated refund workflow diagram and status tiles](docs/screenshots/ui-overview.png)
+
+Overview: the refund workflow, with the approval gate and the compensation path.
+
+![API reference: every operation from openapi.json](docs/screenshots/ui-api-reference.png)
+
+API reference: each operation with method, path, tags and models, and a link to Swagger.
+
+![Term glossary](docs/screenshots/ui-knowledge-glossary.png)
+
+Knowledge Base, Term glossary: each term with the code where it appears.
+
+![About this project](docs/screenshots/ui-knowledge-about.png)
+
+Knowledge Base, About this Project: implemented items, the "Not exercised" list and the PRD acceptance criteria.
+
+![Tools and frameworks](docs/screenshots/ui-knowledge-tools.png)
+
+Knowledge Base, Tools & Frameworks: pinned versions and the role of each tool.
+
+![Code explainer](docs/screenshots/ui-knowledge-code.png)
+
+Knowledge Base, Code explainer: the request flow and the layout file by file.
+
+![Check My Understanding](docs/screenshots/ui-check-my-understanding.png)
+
+Check My Understanding: eight questions with four options each.
